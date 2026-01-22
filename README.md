@@ -14,7 +14,7 @@ An AI-driven medical chatbot that uses **Retrieval-Augmented Generation (RAG)** 
 - **Frontend:** Streamlit
 
 ### ⚙️ Installation
-1. Clone the repo: `git clone <your-repo-link>`
+1. Clone the repo: `git clone  https://github.com/Ali-irtza/Medical_Assistant_NLP_Project.git`
 2. Install libraries: `pip install -r requirements.txt`
 3. Add your `HF_TOKEN` to a `.env` file.
 4. Run the app: `streamlit run app.py`
