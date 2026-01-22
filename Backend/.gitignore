@@ -1,0 +1,12 @@
+# Security: Never upload your private token
+.env
+
+# Data: Don't upload the large vector index
+vectorstore/
+data/
+
+# Python: Ignore temporary files
+__pycache__/
+*.py[cod]
+myenv/
+.streamlit/
