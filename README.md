@@ -12,6 +12,10 @@ MediBot began as a medical PDF chatbot using MiniLM, FAISS and Mistral. The defa
 
 **[Open MediBot](https://ali-irtza-medibot.streamlit.app/)**. Select **Gale encyclopedia**, ask a general reference question such as “What is asthma?”, and expand **Inspect retrieved evidence**. Results include brief previews and links to the corresponding PDF pages. The initial download and index build take longer than an ordinary search; subsequent requests use the cached index. Free hosting may also sleep between visits.
 
+![Deployed MediBot using the Gale encyclopedia and linking to PDF page 454](docs/gale-live.jpg)
+
+The deployed Gale collection, article search and PDF page links were verified on December 25, 2026.
+
 The default Gale mode is **reference search**. It does not present an uncited or fabricated medical explanation when no generation provider is configured. The source is a **2006 edition**, so it should be treated as a historical educational reference and checked against current guidance.
 
 The **Public health starter** remains available as a small offline demo with seven attributed CDC summaries. The earlier [starter conversation export](docs/sample-conversation.json) demonstrates that separate collection.
