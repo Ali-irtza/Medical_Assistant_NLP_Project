@@ -88,3 +88,9 @@ def test_cli_runs_from_other_working_directory(tmp_path):
     process = subprocess.run([sys.executable, str(script), 'Do antibiotics treat viruses?'],
                              cwd=tmp_path, capture_output=True, text=True, check=True)
     assert 'viral infections' in process.stdout
+
+
+def test_handwashing_evidence_excludes_weak_sleep_match(retriever):
+    hits = retriever.search('How long should I wash my hands?')
+    assert hits[0].passage.id == 'handwashing-steps'
+    assert all(not h.passage.id.startswith('sleep-') for h in hits)

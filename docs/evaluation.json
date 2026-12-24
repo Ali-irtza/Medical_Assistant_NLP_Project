@@ -12,8 +12,7 @@
       "expected": "handwashing-steps",
       "retrieved": [
         "handwashing-steps",
-        "handwashing-times",
-        "sleep-duration"
+        "handwashing-times"
       ],
       "top1": true,
       "recall3": true
@@ -22,9 +21,7 @@
       "question": "What are the steps for washing hands?",
       "expected": "handwashing-steps",
       "retrieved": [
-        "handwashing-steps",
-        "handwashing-times",
-        "hand-sanitizer"
+        "handwashing-steps"
       ],
       "top1": true,
       "recall3": true
@@ -33,9 +30,7 @@
       "question": "When should hands be washed around food preparation?",
       "expected": "handwashing-times",
       "retrieved": [
-        "handwashing-times",
-        "handwashing-steps",
-        "hand-sanitizer"
+        "handwashing-times"
       ],
       "top1": true,
       "recall3": true
@@ -44,9 +39,7 @@
       "question": "Should hands be washed after handling garbage?",
       "expected": "handwashing-times",
       "retrieved": [
-        "handwashing-times",
-        "handwashing-steps",
-        "hand-sanitizer"
+        "handwashing-times"
       ],
       "top1": true,
       "recall3": true
@@ -55,9 +48,7 @@
       "question": "What alcohol percentage should hand sanitizer contain?",
       "expected": "hand-sanitizer",
       "retrieved": [
-        "hand-sanitizer",
-        "handwashing-steps",
-        "handwashing-times"
+        "hand-sanitizer"
       ],
       "top1": true,
       "recall3": true
@@ -66,9 +57,7 @@
       "question": "Is sanitizer effective on greasy hands?",
       "expected": "hand-sanitizer",
       "retrieved": [
-        "hand-sanitizer",
-        "handwashing-steps",
-        "handwashing-times"
+        "hand-sanitizer"
       ],
       "top1": true,
       "recall3": true
@@ -77,8 +66,7 @@
       "question": "Do antibiotics work on viruses?",
       "expected": "antibiotics-viruses",
       "retrieved": [
-        "antibiotics-viruses",
-        "antibiotics-use"
+        "antibiotics-viruses"
       ],
       "top1": true,
       "recall3": true
@@ -87,8 +75,7 @@
       "question": "Can antibiotics treat the flu?",
       "expected": "antibiotics-viruses",
       "retrieved": [
-        "antibiotics-viruses",
-        "antibiotics-use"
+        "antibiotics-viruses"
       ],
       "top1": true,
       "recall3": true
@@ -97,9 +84,7 @@
       "question": "Can people share leftover antibiotics?",
       "expected": "antibiotics-use",
       "retrieved": [
-        "antibiotics-use",
-        "antibiotics-viruses",
-        "handwashing-times"
+        "antibiotics-use"
       ],
       "top1": true,
       "recall3": true
@@ -108,8 +93,7 @@
       "question": "How much sleep do adults need?",
       "expected": "sleep-duration",
       "retrieved": [
-        "sleep-duration",
-        "sleep-habits"
+        "sleep-duration"
       ],
       "top1": true,
       "recall3": true
@@ -118,9 +102,7 @@
       "question": "What sleep duration is recommended for ages 61 to 64?",
       "expected": "sleep-duration",
       "retrieved": [
-        "sleep-duration",
-        "sleep-habits",
-        "handwashing-steps"
+        "sleep-duration"
       ],
       "top1": true,
       "recall3": true
@@ -129,9 +111,7 @@
       "question": "What habits improve sleep quality?",
       "expected": "sleep-habits",
       "retrieved": [
-        "sleep-habits",
-        "sleep-duration",
-        "antibiotics-viruses"
+        "sleep-habits"
       ],
       "top1": true,
       "recall3": true

@@ -8,6 +8,12 @@
 
 MediBot began as a medical PDF chatbot using MiniLM embeddings, FAISS and Mistral. This version makes the evidence workflow reproducible: a small public-health collection runs immediately, while authorized PDF collections can use the semantic RAG pipeline. Answers expose their evidence and preserve source locations instead of treating fluent text as proof of accuracy.
 
+## Live demo
+
+**[Open MediBot](https://ali-irtza-medibot.streamlit.app/)** — ask a question, expand the evidence, and follow the source link. The public starter runs without API keys. If the free hosted app is asleep, wake it and wait for startup.
+
+The deployed question, evidence and no-evidence flows were verified on December 24, 2026. This deployment uses source excerpts from the starter collection. Hosted LLM output and the original encyclopedia collection have not been validated.
+
 ## Try the starter demo
 
 ```bash
@@ -26,7 +32,7 @@ The starter collection contains seven manually written summaries attributed to t
 
 ## What the project demonstrates
 
-- **Reproducible retrieval:** a lightweight BM25 baseline with title weighting and common word normalization, plus an optional MiniLM/FAISS semantic retriever for PDFs.
+- **Reproducible retrieval:** a lightweight BM25 baseline with title weighting and common word normalization, an absolute score floor and a relative cutoff for weak secondary matches, plus an optional MiniLM/FAISS semantic retriever for PDFs.
 - **Inspectable evidence:** retrieved passages, source locations and ranking scores remain attached to each answer in the conversation.
 - **Grounded answer paths:** the default displays the highest-ranked source excerpt. Optional Hugging Face generation receives the retrieved evidence and must return valid citation IDs; failed or malformed responses fall back to the excerpt.
 - **Explicit limits:** unanswered questions stay unanswered. Simple rules route some urgent or personal treatment requests away from retrieval; these rules are not comprehensive medical triage.

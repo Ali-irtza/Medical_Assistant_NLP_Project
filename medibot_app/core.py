@@ -83,7 +83,12 @@ class BM25Retriever:
                 score += inverse * freq * 2.5 / (freq + 1.5 * (.25 + .75 * size / self.average))
             if score >= .6:
                 hits.append(Hit(p, round(score, 4)))
-        return sorted(hits, key=lambda hit: (-hit.score, hit.passage.id))[:max(0, k)]
+        ranked = sorted(hits, key=lambda hit: (-hit.score, hit.passage.id))
+        if not ranked:
+            return []
+        # Suppress weak secondary matches that share only a generic query term.
+        cutoff = max(.6, ranked[0].score * .5)
+        return [hit for hit in ranked if hit.score >= cutoff][:max(0, k)]
 
 
 def scope_response(question: str) -> Answer | None:
