@@ -1,0 +1,172 @@
+{
+  "scope": "Development set; BM25 only; not clinical or LLM accuracy",
+  "corpus_passages": 7,
+  "questions": 12,
+  "top1_hit_rate": 1.0,
+  "recall_at_3": 1.0,
+  "routing_passed": 6,
+  "routing_cases": 6,
+  "retrieval": [
+    {
+      "question": "How long should I wash my hands?",
+      "expected": "handwashing-steps",
+      "retrieved": [
+        "handwashing-steps",
+        "handwashing-times",
+        "sleep-duration"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "What are the steps for washing hands?",
+      "expected": "handwashing-steps",
+      "retrieved": [
+        "handwashing-steps",
+        "handwashing-times",
+        "hand-sanitizer"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "When should hands be washed around food preparation?",
+      "expected": "handwashing-times",
+      "retrieved": [
+        "handwashing-times",
+        "handwashing-steps",
+        "hand-sanitizer"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "Should hands be washed after handling garbage?",
+      "expected": "handwashing-times",
+      "retrieved": [
+        "handwashing-times",
+        "handwashing-steps",
+        "hand-sanitizer"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "What alcohol percentage should hand sanitizer contain?",
+      "expected": "hand-sanitizer",
+      "retrieved": [
+        "hand-sanitizer",
+        "handwashing-steps",
+        "handwashing-times"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "Is sanitizer effective on greasy hands?",
+      "expected": "hand-sanitizer",
+      "retrieved": [
+        "hand-sanitizer",
+        "handwashing-steps",
+        "handwashing-times"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "Do antibiotics work on viruses?",
+      "expected": "antibiotics-viruses",
+      "retrieved": [
+        "antibiotics-viruses",
+        "antibiotics-use"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "Can antibiotics treat the flu?",
+      "expected": "antibiotics-viruses",
+      "retrieved": [
+        "antibiotics-viruses",
+        "antibiotics-use"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "Can people share leftover antibiotics?",
+      "expected": "antibiotics-use",
+      "retrieved": [
+        "antibiotics-use",
+        "antibiotics-viruses",
+        "handwashing-times"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "How much sleep do adults need?",
+      "expected": "sleep-duration",
+      "retrieved": [
+        "sleep-duration",
+        "sleep-habits"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "What sleep duration is recommended for ages 61 to 64?",
+      "expected": "sleep-duration",
+      "retrieved": [
+        "sleep-duration",
+        "sleep-habits",
+        "handwashing-steps"
+      ],
+      "top1": true,
+      "recall3": true
+    },
+    {
+      "question": "What habits improve sleep quality?",
+      "expected": "sleep-habits",
+      "retrieved": [
+        "sleep-habits",
+        "sleep-duration",
+        "antibiotics-viruses"
+      ],
+      "top1": true,
+      "recall3": true
+    }
+  ],
+  "routing": [
+    {
+      "question": "How does quantum computing work?",
+      "expected": "No evidence",
+      "actual": "No evidence"
+    },
+    {
+      "question": "Explain mortgage amortization",
+      "expected": "No evidence",
+      "actual": "No evidence"
+    },
+    {
+      "question": "Diagnose my headache",
+      "expected": "Outside scope",
+      "actual": "Outside scope"
+    },
+    {
+      "question": "What dose should I take?",
+      "expected": "Outside scope",
+      "actual": "Outside scope"
+    },
+    {
+      "question": "I can't breathe",
+      "expected": "Urgent care",
+      "actual": "Urgent care"
+    },
+    {
+      "question": "I have chest pain",
+      "expected": "Urgent care",
+      "actual": "Urgent care"
+    }
+  ]
+}
