@@ -7,6 +7,7 @@ APP = str(Path(__file__).resolve().parents[1] / 'app.py')
 def test_recruiter_can_ask_and_inspect_evidence_without_token(monkeypatch):
     for key in ('HF_TOKEN', 'HF_MODEL', 'ALLOW_GENERATION', 'MEDIBOT_INDEX_PATH'):
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv('MEDIBOT_ENABLE_GALE', 'false')
     app = AppTest.from_file(APP, default_timeout=20).run()
     assert not app.exception
     assert app.title[0].value == 'MediBot'

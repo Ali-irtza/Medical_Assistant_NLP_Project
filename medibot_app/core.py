@@ -5,7 +5,7 @@ BM25 scores are ranking signals, not probabilities of factual correctness.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import json
 import math
 from pathlib import Path
@@ -27,6 +27,8 @@ class Passage:
     section: str = ""
     page: int | None = None  # one-based PDF page; web passages have no page number
     reviewed: str = ""
+    restricted: bool = False
+    preview: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,14 +130,37 @@ def answer_question(question: str, retriever, generate: Callable | None = None) 
         return guarded
     hits = retriever.search(question, k=3)
     if not hits:
-        return Answer("I couldn't find sufficient evidence in this collection. Try a question about hand hygiene, antibiotic use or sleep, or consult a reliable source for another topic.", "No evidence")
-    # One complete source passage is more auditable than a fabricated synthesis.
-    excerpt = Answer(hits[0].passage.text + " [1]", "Evidence found", hits)
+        return Answer("I couldn't find sufficient evidence in this collection. " + getattr(retriever, "scope_hint", "Try a question about hand hygiene, antibiotic use or sleep, or consult a reliable source for another topic."), "No evidence")
+    restricted = any(hit.passage.restricted for hit in hits)
+    public_hits = hits
+    if restricted:
+        # A result exports at most 24 words of book preview across all citations.
+        remaining = 24
+        public_hits = []
+        for hit in hits:
+            words = (hit.passage.preview or hit.passage.text).split()
+            allowance = min(8, remaining)
+            preview = " ".join(words[:allowance]) + (" …" if len(words) > allowance else "")
+            public_hits.append(Hit(replace(hit.passage, text=preview, preview=""), hit.score))
+            remaining -= allowance
+        excerpt = Answer("Found encyclopedia references for this question. Inspect the brief previews and PDF page links below.",
+                         "References found", public_hits, "Gale reference search")
+    else:
+        excerpt = Answer(hits[0].passage.text + " [1]", "Evidence found", hits)
     if generate is not None:
         try:
             text, refs = validate_generated(generate(question, hits), len(hits))
-            excerpt = Answer(text, "Evidence found", hits, "Hugging Face synthesis",
+            if restricted:
+                if len(text.split()) > 140:
+                    raise ValueError("Generated explanation is too long")
+                # Generated explanations must paraphrase, rather than return long book quotations.
+                output_words = re.findall(r"\w+", text.casefold())
+                source_words = [re.findall(r"\w+", h.passage.text.casefold()) for h in hits]
+                source_phrases = {tuple(words[i:i + 8]) for words in source_words for i in range(max(0, len(words) - 7))}
+                if any(tuple(output_words[i:i + 8]) in source_phrases for i in range(max(0, len(output_words) - 7))):
+                    raise ValueError("Generated explanation repeats a long source phrase")
+            excerpt = Answer(text, "Evidence found", public_hits, "Hugging Face synthesis",
                              "Citations identify retrieved passages; they do not prove every generated claim is supported.")
         except Exception:
-            excerpt.notice = "The generation service could not return a valid cited response. Showing the source excerpt instead."
+            excerpt.notice = "The generation service could not return a valid cited response. Showing the available source references instead."
     return excerpt

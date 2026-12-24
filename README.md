@@ -1,24 +1,22 @@
-# MediBot — Health Evidence Explorer
+# MediBot — Medical Reference Explorer
 
-**Ask a health information question, inspect the retrieved evidence, and trace it to its source.**
+**Search The Gale Encyclopedia of Medicine and trace results to their PDF pages.**
 
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)
 ![Tests](https://github.com/Ali-irtza/Medical_Assistant_NLP_Project/actions/workflows/ci.yml/badge.svg)
 
-MediBot began as a medical PDF chatbot using MiniLM embeddings, FAISS and Mistral. This version makes the evidence workflow reproducible: a small public-health collection runs immediately, while authorized PDF collections can use the semantic RAG pipeline. Answers expose their evidence and preserve source locations instead of treating fluent text as proof of accuracy.
+MediBot began as a medical PDF chatbot using MiniLM, FAISS and Mistral. The default collection now uses the actual **4,505-page, third-edition Gale PDF supplied by the repository owner**. A disk-based SQLite FTS5 index makes this large reference searchable on a small hosted instance. Article headings and page numbers are preserved; optional Hugging Face generation can synthesize the retrieved evidence.
 
 ## Live demo
 
-**[Open MediBot](https://ali-irtza-medibot.streamlit.app/)** — ask a question, expand the evidence, and follow the source link. The public starter runs without API keys. If the free hosted app is asleep, wake it and wait for startup.
+**[Open MediBot](https://ali-irtza-medibot.streamlit.app/)**. Select **Gale encyclopedia**, ask a general reference question such as “What is asthma?”, and expand **Inspect retrieved evidence**. Results include brief previews and links to the corresponding PDF pages. The initial download and index build take longer than an ordinary search; subsequent requests use the cached index. Free hosting may also sleep between visits.
 
-The deployed question, evidence and no-evidence flows were verified on December 24, 2026. This deployment uses source excerpts from the starter collection. Hosted LLM output and the original encyclopedia collection have not been validated.
+The default Gale mode is **reference search**. It does not present an uncited or fabricated medical explanation when no generation provider is configured. The source is a **2006 edition**, so it should be treated as a historical educational reference and checked against current guidance.
 
-![Deployed MediBot answering a question with inspectable source evidence](docs/live-demo.jpg)
+The **Public health starter** remains available as a small offline demo with seven attributed CDC summaries. The earlier [starter conversation export](docs/sample-conversation.json) demonstrates that separate collection.
 
-[View the sample conversation exported by the deployed app](docs/sample-conversation.json).
-
-## Try the starter demo
+## Run locally
 
 ```bash
 git clone https://github.com/Ali-irtza/Medical_Assistant_NLP_Project.git
@@ -27,106 +25,120 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
+python Backend/setup_gale.py
 streamlit run app.py
 ```
 
-Requires Python 3.11 or 3.12. The starter collection needs no token, model download or external inference service. Try “How long should I wash my hands?”, open **Inspect retrieved evidence**, and follow the source link. Ask about an unrelated topic to see the no-evidence response. Conversation history can be cleared or exported as JSON.
+Requires Python 3.11 or 3.12. `setup_gale.py` downloads the exact owner-supplied PDF, checks its byte count and SHA-256, and builds the local index. The app can also prepare the collection on its first visit. The PDF is about 61.4 MiB. If its remote bytes change, preparation stops instead of silently indexing a different document.
 
-The starter collection contains seven manually written summaries attributed to three CDC pages, covering hand hygiene, antibiotic use and sleep. Web evidence uses section names and source URLs; PDF evidence uses actual one-based page numbers. [Read the source provenance](docs/SOURCES.md).
+To run the small starter without downloading the book, set `MEDIBOT_ENABLE_GALE=false` in the environment or Streamlit secrets. A local root `.env` is supported.
 
-## What the project demonstrates
+## Source and storage
 
-- **Reproducible retrieval:** a lightweight BM25 baseline with title weighting and common word normalization, an absolute score floor and a relative cutoff for weak secondary matches, plus an optional MiniLM/FAISS semantic retriever for PDFs.
-- **Inspectable evidence:** retrieved passages, source locations and ranking scores remain attached to each answer in the conversation.
-- **Grounded answer paths:** the default displays the highest-ranked source excerpt. Optional Hugging Face generation receives the retrieved evidence and must return valid citation IDs; failed or malformed responses fall back to the excerpt.
-- **Explicit limits:** unanswered questions stay unanswered. Simple rules route some urgent or personal treatment requests away from retrieval; these rules are not comprehensive medical triage.
-- **Separate concerns:** retrieval, ingestion, provider access and Streamlit presentation have independent modules and tests.
-- **Safer index storage:** FAISS files and JSON metadata replace pickle-based document loading. A manifest checks file consistency and embedding dimensions. Load only indexes you build and trust.
+The original report names *The Gale Encyclopedia of Medicine*. The owner supplied a third-edition PDF URL, recorded in [`data/gale_source.json`](data/gale_source.json) with its edition, year, size and checksum.
+
+| Path | Contents | Committed to Git? |
+| --- | --- | --- |
+| `data/gale_source.json` | Provenance and expected file fingerprint | Yes |
+| `data/private/gale-encyclopedia-of-medicine-3rd-edition.pdf` | Downloaded book | No |
+| `vectorstore/gale/book.sqlite` | Search index and extracted text | No |
+| `docs/gale-validation.json` | Non-content validation results and citation page numbers | Yes |
+
+The application processes the PDF in its own runtime; the book and its extracted text are not bundled in the public repository or container image. Public results and conversation exports contain brief previews totaling at most 24 words per Gale answer, plus source metadata and page links. The full passages are available internally to the optional generation step. This storage design does not establish redistribution or other licensing rights; provenance is documented without claiming that the linked copy is openly licensed.
+
+## Retrieval and answer flow
 
 ```mermaid
 flowchart TD
+    P[Owner-supplied Gale PDF] --> C[Verify checksum and extract text]
+    C --> I[Column-aware sections + article headings + PDF pages]
+    I --> DB[Private SQLite FTS5 index]
     Q[Question] --> S[Input and scope checks]
-    S --> R[BM25 starter or MiniLM + FAISS PDF search]
-    R --> T{Relevant passage found?}
-    T -->|No| N[No-evidence response]
-    T -->|Yes| E[Source excerpt]
-    T -->|Generation enabled| G[Hugging Face model + evidence]
-    G --> V[Citation ID validation]
-    V -->|Invalid or service error| E
-    V -->|Valid| A[Cited generated answer]
-    E --> UI[Chat with inspectable evidence]
-    A --> UI
+    S --> DB
+    DB --> R[Ranked references with page citations]
+    R --> UI[Brief previews and source links]
+    R -->|Provider configured and consent given| G[Hugging Face synthesis]
+    G --> V[Citation and response checks]
+    V -->|Valid| A[Cited paraphrased explanation]
+    V -->|Unavailable or invalid| UI
 ```
 
-## Use an authorized PDF collection
+The book index keeps the two-column reading order and identifies article headings from the PDF's heading styles. Page-local sections are split into 1,000-character chunks with 150-character overlap. FTS5 uses English stemming and weighted article titles. Definition queries prioritize an exact matching article title; other queries use ranked full-text search. Duplicate citation pages are removed.
 
-```bash
-python -m pip install -r requirements-live.txt
-mkdir -p data/private
-# Add text-based PDFs you have permission to process to data/private.
-python Backend/create_memory.py --data-dir data/private --output vectorstore/db_faiss
-streamlit run app.py
-```
+Search ranking is a relevance signal, not medical confidence. A matching article or a valid citation does not prove an answer's factual accuracy. Page citations are **one-based PDF reader pages**, which can differ from the printed page numbers in individual volumes.
 
-Select **Local PDF collection**. Restart the app after rebuilding an index that was already loaded. Paths are resolved from the repository location; ingestion also accepts explicit paths. The indexer extracts each PDF page, splits text into 700-character chunks with 100-character overlap, embeds with `sentence-transformers/all-MiniLM-L6-v2`, and stores normalized vectors for cosine similarity. Scanned PDFs need OCR before indexing. Private PDFs and generated indexes are excluded from Git.
+## Optional generated explanations
 
-The index contains `index.faiss`, `passages.json` and `manifest.json`. It must be rebuilt from the authorized PDFs when migrating from the old LangChain/pickle format. File hashes detect inconsistent files; they are not a substitute for trusting the index's origin. The semantic relevance threshold is a configurable heuristic in `SemanticRetriever`, not a calibrated medical confidence score.
-
-## Optional generated answers
-
-Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml`, or use the environment variables in `.env.example` (a root `.env` is loaded locally):
+Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml`, or supply environment variables:
 
 ```toml
 HF_TOKEN = "your-token"
 HF_MODEL = "mistralai/Mistral-7B-Instruct-v0.2"
 ALLOW_GENERATION = true
+MEDIBOT_ENABLE_GALE = true
 ```
 
-With a configured model and token, the app shows a generation toggle and permission checkbox. Generation sends the current question and retrieved passages to the configured Hugging Face inference provider; it does not send earlier conversation turns. Choose a model available to your account/provider. The original Mistral model identifier is retained as an example, and hosted availability is not guaranteed. Provider quotas, charges and data handling depend on that service. Never commit credentials.
+A configured token and model expose the generation toggle and permission checkbox. Generation sends the current question and retrieved passages to the configured Hugging Face inference provider. Earlier conversation turns are not included. Select a model available to your account/provider; the original Mistral identifier is retained as an example, without guaranteeing hosted availability. Quotas, charges and data handling depend on that service. Never commit tokens.
 
-The application validates citation structure and IDs, not factual entailment. A valid citation can still accompany an unsupported claim. Hosted generation has not been evaluated in the checked-in development report.
+Generated responses must have valid local citation IDs, stay concise, and paraphrase rather than repeat long book passages. Invalid output or service failures fall back to references. These checks validate structure and some copying patterns, not factual entailment. Live generation has not been validated with this Gale collection.
 
-## Evaluation and tests
+## Other authorized PDF collections: MiniLM and FAISS
+
+The original semantic pipeline remains available separately:
+
+```bash
+python -m pip install -r requirements-live.txt
+# Place text-based PDFs you have permission to process in data/private.
+python Backend/create_memory.py --data-dir data/private --output vectorstore/db_faiss
+streamlit run app.py
+```
+
+Select **Local PDF collection**. The semantic pipeline uses `sentence-transformers/all-MiniLM-L6-v2`, normalized embeddings and FAISS cosine search. Its generic chunking uses 700 characters with 100-character overlap. JSON metadata and a file manifest replace pickle-based document loading. Build and load only indexes you trust. Scanned PDFs require OCR first; rebuild old LangChain/pickle indexes from the original documents. Restart the app after rebuilding a loaded collection.
+
+## Validation
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 python evaluate.py --check
+python evaluate_gale.py --index vectorstore/gale/book.sqlite
 ```
 
-The [reproducible development report](docs/evaluation.json) includes every question and result: **12/12 expected passages ranked first**, **12/12 appeared in the top three**, and **6/6 negative/routing examples passed**. These questions were manually written for this seven-passage corpus and used during development, including retrieval tuning. They are not a held-out benchmark or evidence of medical accuracy. See [evaluation scope](docs/EVALUATION.md).
+Tests use original synthetic PDF fixtures and mocked provider responses. They cover book ingestion, page locations, file checksums, SQL/FTS query handling, bounded public previews and exports, generation fallback, Streamlit collection switching, and a FAISS file round-trip with deterministic vectors. CI downloads no encyclopedia and no embedding model. It runs on Python 3.11 and 3.12.
 
-Tests cover retrieval and no-evidence behavior, invalid citations, provider failure fallback, input limits, scope routing, text chunking, one-based PDF metadata, a real FAISS file round-trip with deterministic test vectors, manifest consistency, CLI usage from another directory, and the token-free Streamlit chat/evidence/clear workflow. The FAISS round-trip does not download or evaluate MiniLM. GitHub Actions runs on Python 3.11 and 3.12.
+[`docs/gale-validation.json`](docs/gale-validation.json) records the real book's index counts, sample search page references and timings, without publishing extracted passages. These are ingestion and retrieval smoke checks, not a held-out relevance benchmark or clinical evaluation.
+
+The separate starter collection has a [12-question development report](docs/evaluation.json) and [documented methodology](docs/EVALUATION.md). Its results do not measure Gale retrieval or LLM accuracy.
 
 ## Deployment
 
-Streamlit Community Cloud: select this repository, branch `main`, and entrypoint `app.py`. The default `requirements.txt` supports the public starter and optional hosted generation. To deploy a private semantic collection, install `requirements-live.txt` in that environment and provision an authorized index separately.
+Streamlit Community Cloud: repository `Ali-irtza/Medical_Assistant_NLP_Project`, branch `main`, entrypoint `app.py`. The default requirements support Gale search and optional hosted generation. Startup requires access to the PDF host. If it is unavailable, the app reports that failure and lets the user explicitly choose the starter collection.
 
 ```bash
 docker build -t medibot .
 docker run --rm -p 8501:8501 medibot
 ```
 
-The Docker configuration runs the starter app as a non-root user. For generation, supply runtime credentials securely. The Docker recipe is included; a container build is not part of the CI workflow.
+The container runs as a non-root user with writable private-data and index directories. It downloads and indexes the book at runtime. For repeat deployments, persist those directories in private volumes. The Docker recipe is included but has not been built in this workspace.
 
 ## Repository guide
 
 | Path | Purpose |
 | --- | --- |
-| `app.py` | Streamlit app |
-| `medibot_app/core.py` | Retrieval, answer routing, citations |
-| `medibot_app/indexing.py` | PDF ingestion and semantic search |
-| `medibot_app/providers.py` | Optional Hugging Face generation |
-| `data/demo_sources.json` | Attributed public-health summaries |
-| `Backend/` | CLI index builder, CLI question example, legacy app entrypoint |
-| `evaluate.py`, `tests/` | Reproducible checks |
-| `docs/` | Sources, evaluation methodology and results |
-| `MediBot Report.pdf` | Original prototype report; retained for project history |
+| `app.py` | Chat, collection selection, citations, export |
+| `medibot_app/gale.py` | Verified download and disk-based book retrieval |
+| `medibot_app/core.py` | Starter retrieval, scope routing, response validation |
+| `medibot_app/indexing.py` | Optional MiniLM/FAISS PDF pipeline |
+| `medibot_app/providers.py` | Hugging Face generation |
+| `Backend/setup_gale.py` | Prepare the Gale collection |
+| `evaluate_gale.py`, `tests/` | Reproducible checks |
+| `docs/SOURCES.md` | Source provenance |
+| `MediBot Report.pdf` | Historical prototype report |
 
-## Intended use and limitations
+## Intended use
 
-This is an educational portfolio project for exploring evidence retrieval. It cannot diagnose, prescribe, determine doses or assess emergencies. The tiny starter collection cannot answer general medical questions comprehensively. Lexical search can miss paraphrases; semantic search can retrieve related but insufficient evidence. Rule-based routing can miss urgent wording. Verify the underlying source and seek qualified care for personal health concerns.
+MediBot is an educational portfolio project. It cannot diagnose, prescribe, determine doses or assess emergencies. Conservative routing rules can miss wording and context; this is not a triage system. The encyclopedia is dated, PDF extraction can misread layouts, and retrieval can miss relevant evidence. Personal health concerns require qualified care.
 
-The app keeps a limited conversation history in the current Streamlit session and writes no chat database. Hosting providers may retain technical logs; do not enter patient identifiers or other private health information into a public demo. CDC is not affiliated with this project.
+A limited conversation history stays in the current Streamlit session, with no chat database written by the app. Hosting providers may retain technical logs. Avoid entering patient identifiers or private health details in a public demo.
 
 Built by [Ali Irtza](https://github.com/Ali-irtza).

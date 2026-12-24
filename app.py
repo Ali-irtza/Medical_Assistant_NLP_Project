@@ -40,18 +40,30 @@ def pdf_retriever(directory):
     return SemanticRetriever(Path(directory))
 
 
+@st.cache_resource
+def gale_retriever(source_fingerprint):
+    from medibot_app.gale import ensure_gale_collection
+    return ensure_gale_collection()
+
+
+book_enabled = setting("MEDIBOT_ENABLE_GALE", "true").lower() in {"true", "1", "yes"}
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 with st.sidebar:
     st.markdown("### MediBot")
     st.caption("Health evidence explorer")
-    collection = st.radio("Knowledge collection", ["Public health starter", "Local PDF collection"])
+    choices = (["Gale encyclopedia"] if book_enabled else []) + ["Public health starter", "Local PDF collection"]
+    collection = st.radio("Knowledge collection", choices)
     st.divider()
-    st.markdown("**Starter collection**")
-    st.caption("7 short, attributed summaries covering hand hygiene, antibiotics and sleep. Sources checked December 24, 2026.")
+    if collection == "Gale encyclopedia":
+        st.markdown("**Gale collection**")
+        st.caption("The Gale Encyclopedia of Medicine · 3rd edition · 2006 · 4,505 PDF pages")
+    else:
+        st.markdown("**Starter collection**")
+        st.caption("7 short, attributed summaries covering hand hygiene, antibiotics and sleep. Sources checked December 24, 2026.")
     st.markdown("**How answers work**")
-    st.caption("Questions retrieve source passages. The default answer shows the best matching excerpt, with evidence you can inspect.")
+    st.caption("Search results include brief previews and PDF page links. A configured inference provider can generate a cited explanation." if collection == "Gale encyclopedia" else "Questions retrieve source passages. The default answer shows the best matching excerpt, with evidence you can inspect.")
     st.markdown("[GitHub repository](https://github.com/Ali-irtza/Medical_Assistant_NLP_Project)")
     if st.button("Clear conversation", key="clear", use_container_width=True):
         st.session_state.messages = []
@@ -59,11 +71,22 @@ with st.sidebar:
     st.caption("Avoid entering personal health details. Conversation history is held in the current Streamlit session. Hosting services may retain technical logs.")
 
 st.title("MediBot")
-st.write("Explore health information. See the evidence behind each answer.")
+st.write("Search the Gale encyclopedia and follow references to its source pages." if collection == "Gale encyclopedia" else "Explore health information. See the evidence behind each answer.")
+if collection == "Gale encyclopedia":
+    st.caption("Source published in 2006 · Historical reference; verify current medical guidance")
 st.caption("Educational portfolio project · Cannot diagnose, prescribe or assess urgent symptoms")
 
 retriever = None
-if collection == "Public health starter":
+if collection == "Gale encyclopedia":
+    try:
+        config_text = (Path(__file__).parent / "data/gale_source.json").read_text()
+        with st.spinner("Preparing the Gale collection. The first visit downloads and indexes the PDF; later searches use the cached index."):
+            retriever = gale_retriever(config_text)
+        metadata = retriever.metadata
+        st.caption(f"{metadata['text_pages']:,} pages with text · {metadata['chunks']:,} indexed passages · SQLite full-text search")
+    except Exception:
+        st.error("The Gale collection could not be prepared. Check the source connection and local cache, or select the public health starter collection.")
+elif collection == "Public health starter":
     retriever = demo_retriever()
 else:
     directory = setting("MEDIBOT_INDEX_PATH", str(Path(__file__).parent / "vectorstore/db_faiss"))
@@ -106,6 +129,8 @@ def show_answer(answer):
                 st.caption(f"{p['source']} · {location} · Retrieval score {hit['score']:.3f}")
                 if p["url"].startswith("https://www.cdc.gov/"):
                     st.link_button("Read the source", p["url"])
+                elif p.get("restricted") and p.get("page") and p["url"].startswith("https://staibabussalamsula.ac.id/"):
+                    st.link_button(f"Open PDF at page {p['page']}", p["url"] + f"#page={p['page']}")
             st.caption("The ranking score measures retrieval relevance. It is not confidence in medical accuracy.")
 
 
@@ -119,7 +144,9 @@ for message in st.session_state.messages:
 prompt = None
 if not st.session_state.messages:
     st.markdown("#### Try a question")
-    options = ["How long should I wash my hands?", "Do antibiotics work on viruses?", "How much sleep do adults need?"]
+    options = (["What is asthma?", "What is diabetes mellitus?", "What is hypertension?"]
+               if collection == "Gale encyclopedia" else
+               ["How long should I wash my hands?", "Do antibiotics work on viruses?", "How much sleep do adults need?"])
     for number, (col, question) in enumerate(zip(st.columns(3), options)):
         if col.button(question, key=f"example_{number}", use_container_width=True, disabled=retriever is None):
             prompt = question
