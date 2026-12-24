@@ -1,5 +1,5 @@
 {
-  "scope": "Ingestion and reference-search smoke checks; not medical accuracy or a relevance benchmark",
+  "scope": "Small retrieval regression set using the real Gale index; no model answers or clinical accuracy measured",
   "index": {
     "version": 2,
     "title": "The Gale Encyclopedia of Medicine",
@@ -14,83 +14,57 @@
   "checks": [
     {
       "question": "What is asthma?",
-      "status": "References found",
-      "article_titles": [
-        "Asthma",
-        "Asthma",
-        "Asthma"
-      ],
+      "expected_article": "Asthma",
+      "first_article": "Asthma",
       "pdf_pages": [
         454,
         455,
         456
       ],
-      "preview_words": 24,
-      "latency_ms": 3.97
+      "latency_ms": 3.4
     },
     {
-      "question": "What is diabetes mellitus?",
-      "status": "References found",
-      "article_titles": [
-        "Diabetes mellitus",
-        "Diabetes mellitus",
-        "Diabetes mellitus"
-      ],
+      "question": "what is diabeties?",
+      "expected_article": "Diabetes mellitus",
+      "first_article": "Diabetes mellitus",
       "pdf_pages": [
         1185,
         1186,
         1187
       ],
-      "preview_words": 22,
-      "latency_ms": 3.17
+      "latency_ms": 4.8
+    },
+    {
+      "question": "What is diabetes?",
+      "expected_article": "Diabetes mellitus",
+      "first_article": "Diabetes mellitus",
+      "pdf_pages": [
+        1185,
+        1186,
+        1187
+      ],
+      "latency_ms": 1.72
+    },
+    {
+      "question": "how to cure fever?",
+      "expected_article": "Fever",
+      "first_article": "Fever",
+      "pdf_pages": [
+        1491,
+        1492
+      ],
+      "latency_ms": 1.48
     },
     {
       "question": "What is hypertension?",
-      "status": "References found",
-      "article_titles": [
-        "Hypertension",
-        "Hypertension",
-        "Hypertension"
-      ],
+      "expected_article": "Hypertension",
+      "first_article": "Hypertension",
       "pdf_pages": [
         1931,
         1932,
         1933
       ],
-      "preview_words": 22,
-      "latency_ms": 2.27
-    },
-    {
-      "question": "What is anemia?",
-      "status": "References found",
-      "article_titles": [
-        "Anemias",
-        "Anemias",
-        "Anemias"
-      ],
-      "pdf_pages": [
-        222,
-        223,
-        224
-      ],
-      "preview_words": 23,
-      "latency_ms": 4.1
-    },
-    {
-      "question": "What is pneumonia?",
-      "status": "References found",
-      "article_titles": [
-        "Pneumonia",
-        "Pneumonia",
-        "Pneumonia"
-      ],
-      "pdf_pages": [
-        2974,
-        2975,
-        2976
-      ],
-      "preview_words": 24,
-      "latency_ms": 2.88
+      "latency_ms": 1.69
     }
   ]
 }

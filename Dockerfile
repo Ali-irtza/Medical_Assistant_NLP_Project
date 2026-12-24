@@ -4,7 +4,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY medibot_app/ medibot_app/
-COPY data/demo_sources.json data/demo_sources.json
 COPY data/gale_source.json data/gale_source.json
 COPY .streamlit/config.toml .streamlit/config.toml
 RUN mkdir -p /app/data/private /app/vectorstore \

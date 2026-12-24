@@ -1,1 +1,1 @@
-"""MediBot: evidence retrieval and optional grounded generation."""
+"""Gale retrieval, grounded answer generation and citations."""

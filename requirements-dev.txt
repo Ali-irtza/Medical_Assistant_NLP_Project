@@ -1,4 +1,2 @@
 -r requirements.txt
 pytest>=8,<10
-faiss-cpu>=1.8,<2
-pypdf>=6,<7

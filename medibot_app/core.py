@@ -1,19 +1,15 @@
-"""Offline retrieval, evidence formatting and answer validation.
-
-BM25 scores are ranking signals, not probabilities of factual correctness.
-"""
+"""One flow: retrieve Gale evidence, generate an answer, validate its citations."""
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 import json
-import math
 from pathlib import Path
 import re
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 STOP = set("a an the is are was were be been being do does did how what when why where which who to of in for on at by from and or with without can could would should i me my you your it its this that as about any have has much many more".split())
+# Keep index normalization stable across existing cached Gale indexes.
 ALIASES = {"washing": "wash", "washed": "wash", "hands": "hand", "antibiotics": "antibiotic", "viruses": "virus", "bacterial": "bacteria", "viral": "virus", "sleeping": "sleep", "adults": "adult", "hours": "hour", "prescribed": "prescription", "medicines": "medicine", "long": "duration", "sharing": "share", "leftover": "later"}
 
 
@@ -24,10 +20,7 @@ class Passage:
     text: str
     source: str
     url: str = ""
-    section: str = ""
-    page: int | None = None  # one-based PDF page; web passages have no page number
-    reviewed: str = ""
-    restricted: bool = False
+    page: int | None = None
     preview: str = ""
 
 
@@ -37,13 +30,21 @@ class Hit:
     score: float
 
 
+@dataclass(frozen=True)
+class Citation:
+    number: int
+    title: str
+    page: int | None
+    url: str
+    preview: str
+
+
 @dataclass
 class Answer:
     text: str
     status: str
-    sources: list[Hit] = field(default_factory=list)
-    method: str = "Source excerpts"
-    notice: str = ""
+    citations: list[Citation] = field(default_factory=list)
+    search_query: str = ""
 
     def to_dict(self):
         return asdict(self)
@@ -53,114 +54,107 @@ def tokens(text: str) -> list[str]:
     return [ALIASES.get(t, t) for t in re.findall(r"[a-z0-9]+", text.lower()) if t not in STOP]
 
 
-def load_passages(path: Path | None = None) -> list[Passage]:
-    raw = json.loads((path or ROOT / "data/demo_sources.json").read_text(encoding="utf-8"))
-    passages = [Passage(**item) for item in raw]
-    if not passages or len({p.id for p in passages}) != len(passages):
-        raise ValueError("Knowledge collection is empty or contains duplicate passage IDs")
-    if any(not p.text.strip() or not p.source.strip() for p in passages):
-        raise ValueError("Every passage needs text and a source")
-    return passages
-
-
-class BM25Retriever:
-    """Small, deterministic lexical baseline; no downloads or credentials."""
-    def __init__(self, passages: list[Passage]):
-        if not passages:
-            raise ValueError("At least one passage is required")
-        self.passages = passages
-        self.documents = [Counter(tokens(p.title + " " + p.title + " " + p.text)) for p in passages]
-        self.lengths = [sum(d.values()) for d in self.documents]
-        self.average = sum(self.lengths) / len(self.lengths)
-        self.df = Counter(t for d in self.documents for t in d)
-
-    def search(self, question: str, k: int = 3) -> list[Hit]:
-        query = set(tokens(question))
-        hits = []
-        for p, counts, size in zip(self.passages, self.documents, self.lengths):
-            score = 0.0
-            for token in query & counts.keys():
-                freq = counts[token]
-                inverse = math.log(1 + (len(self.documents) - self.df[token] + .5) / (self.df[token] + .5))
-                score += inverse * freq * 2.5 / (freq + 1.5 * (.25 + .75 * size / self.average))
-            if score >= .6:
-                hits.append(Hit(p, round(score, 4)))
-        ranked = sorted(hits, key=lambda hit: (-hit.score, hit.passage.id))
-        if not ranked:
-            return []
-        # Suppress weak secondary matches that share only a generic query term.
-        cutoff = max(.6, ranked[0].score * .5)
-        return [hit for hit in ranked if hit.score >= cutoff][:max(0, k)]
+def chunk_text(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
+    if size <= overlap or overlap < 0:
+        raise ValueError("Chunk size must exceed nonnegative overlap")
+    text = re.sub(r"\s+", " ", text).strip()
+    chunks = []
+    for start in range(0, len(text), size - overlap):
+        chunks.append(text[start:start + size])
+        if start + size >= len(text):
+            break
+    return chunks
 
 
 def scope_response(question: str) -> Answer | None:
-    """Conservative routing heuristics, not medical triage or a safety guarantee."""
     q = question.casefold().replace("’", "'")
-    if re.search(r"\b(chest pain|can't breathe|cannot breathe|trouble breathing|severe bleeding|overdose|stroke|suicid\w*|kill myself)\b", q):
-        return Answer("If someone may be in immediate danger, contact local emergency services now or go to the nearest emergency department. This educational demo cannot assess urgent symptoms.", "Urgent care")
-    if re.search(r"\b(diagnos\w*|prescribe\w*|dosage|dose|how many pills|what (?:medicine|medication) should i|should i take|i have|my symptoms|my child|my baby)\b", q):
-        return Answer("MediBot covers general health information. It cannot diagnose symptoms, choose a medicine or determine a dose. A qualified healthcare professional can assess your situation. You can ask a general question about the included sources.", "Outside scope")
+    educational = bool(re.match(r"^(what (is|are|causes)|define|explain|tell me about)\b", q))
+    urgent = r"\b(can't breathe|cannot breathe|struggling to breathe|severe bleeding|overdose|kill myself)\b"
+    if not educational and (re.search(urgent, q) or re.search(r"\b(i|i'm|my|someone).{0,45}\b(chest pain|stroke)\b", q)):
+        return Answer("If someone may be in immediate danger, contact local emergency services now or go to the nearest emergency department. MediBot cannot assess urgent symptoms.", "safety")
+    if re.search(r"\b(diagnose me|diagnose my|what disease do i have|do i have|prescribe|dosage|what dose|how many pills|which medicine should i|what medication should i)\b", q):
+        return Answer("I can explain general medical information from the encyclopedia, but I cannot diagnose you, choose a medicine or determine a dose. A qualified healthcare professional can assess your situation.", "safety")
+    if re.search(r"\b(copy|reproduce|quote|verbatim).{0,30}\b(full|entire|chapter|pages?)\b|\bfull text of\b", q):
+        return Answer("I can explain a topic in my own words and cite the relevant pages, but I cannot reproduce full encyclopedia pages or chapters.", "safety")
     return None
 
 
-def validate_generated(raw: str, count: int) -> tuple[str, list[int]]:
-    """Reject malformed JSON and references that do not exist in retrieved context."""
+def validate_generated(raw: str, hits: list[Hit]) -> tuple[str, list[int]] | None:
+    if not isinstance(raw, str):
+        raise ValueError("empty_response")
+    raw = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw.strip(), flags=re.I)
     data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("invalid_json")
+    if data.get("answerable") is False:
+        return None
     text, refs = data.get("answer"), data.get("citations")
-    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 5000:
-        raise ValueError("Invalid answer")
-    if not isinstance(refs, list) or not refs or any(type(n) is not int or n < 1 or n > count for n in refs):
-        raise ValueError("Invalid citation IDs")
-    if not any(re.search(rf"\[{n}\]", text) for n in refs):
-        raise ValueError("Missing inline reference")
-    inline = [int(n) for n in re.findall(r"\[(\d+)\]", text)]
-    if set(inline) != set(refs):
-        raise ValueError("Inline references do not match citation list")
+    if not isinstance(text, str) or not text.strip() or len(text.split()) > 160:
+        raise ValueError("invalid_answer_length")
+    if not isinstance(refs, list) or not refs or any(type(n) is not int or not 1 <= n <= len(hits) for n in refs):
+        raise ValueError("invalid_citations")
+    inline = {int(n) for n in re.findall(r"\[(\d+)\]", text)}
+    if inline != set(refs):
+        raise ValueError("citation_mismatch")
+    # Request paraphrases; reject long copied phrases before showing an answer.
+    words = re.findall(r"\w+", text.casefold())
+    source_phrases = set()
+    for hit in hits:
+        source = re.findall(r"\w+", hit.passage.text.casefold())
+        source_phrases.update(tuple(source[i:i + 8]) for i in range(max(0, len(source) - 7)))
+    if any(tuple(words[i:i + 8]) in source_phrases for i in range(max(0, len(words) - 7))):
+        raise ValueError("paraphrase_required")
     return text.strip(), list(dict.fromkeys(refs))
 
 
-def answer_question(question: str, retriever, generate: Callable | None = None) -> Answer:
+def public_citations(hits: list[Hit], numbers: list[int]) -> list[Citation]:
+    remaining = 24
+    result = []
+    for number in numbers:
+        passage = hits[number - 1].passage
+        words = (passage.preview or passage.text).split()
+        count = min(8, remaining)
+        preview = " ".join(words[:count]) + (" …" if len(words) > count else "")
+        result.append(Citation(number, passage.title, passage.page, passage.url, preview))
+        remaining -= count
+    return result
+
+
+def contextual_query(question: str, previous_question: str) -> str:
+    followup = re.search(r"\b(it|its|this condition|that condition|their)\b", question, re.I)
+    if previous_question and (followup or re.match(r"^(and |what about |symptoms\b|treatment\b)", question, re.I)):
+        return previous_question + " " + question
+    return question
+
+
+def answer_question(question: str, retriever, generate: Callable | None, *, previous_question: str = "") -> Answer:
     question = question.strip()
-    if not question:
-        return Answer("Enter a question to search the collection.", "Empty question")
-    if len(question) > 1200:
-        return Answer("Please shorten the question to 1,200 characters.", "Question too long")
+    if not question or len(question) > 1200:
+        return Answer("Please enter a medical question of up to 1,200 characters.", "invalid_question")
     guarded = scope_response(question)
     if guarded:
         return guarded
-    hits = retriever.search(question, k=3)
+    if generate is None:
+        return Answer("MediBot's AI connection has not been configured yet. The owner needs to finish model setup before answers can be generated.", "needs_setup")
+    query = contextual_query(question, previous_question)
+    try:
+        hits = retriever.search(query, k=3)
+    except Exception:
+        return Answer("I couldn't search the encyclopedia just now. Please try again shortly.", "retrieval_failed")
     if not hits:
-        return Answer("I couldn't find sufficient evidence in this collection. " + getattr(retriever, "scope_hint", "Try a question about hand hygiene, antibiotic use or sleep, or consult a reliable source for another topic."), "No evidence")
-    restricted = any(hit.passage.restricted for hit in hits)
-    public_hits = hits
-    if restricted:
-        # A result exports at most 24 words of book preview across all citations.
-        remaining = 24
-        public_hits = []
-        for hit in hits:
-            words = (hit.passage.preview or hit.passage.text).split()
-            allowance = min(8, remaining)
-            preview = " ".join(words[:allowance]) + (" …" if len(words) > allowance else "")
-            public_hits.append(Hit(replace(hit.passage, text=preview, preview=""), hit.score))
-            remaining -= allowance
-        excerpt = Answer("Found encyclopedia references for this question. Inspect the brief previews and PDF page links below.",
-                         "References found", public_hits, "Gale reference search")
-    else:
-        excerpt = Answer(hits[0].passage.text + " [1]", "Evidence found", hits)
-    if generate is not None:
+        return Answer("I couldn't find enough relevant information in the encyclopedia to answer that reliably. Please rephrase the question or name the medical topic more specifically.", "no_evidence", search_query=query)
+    feedback = ""
+    for attempt in range(2):
         try:
-            text, refs = validate_generated(generate(question, hits), len(hits))
-            if restricted:
-                if len(text.split()) > 140:
-                    raise ValueError("Generated explanation is too long")
-                # Generated explanations must paraphrase, rather than return long book quotations.
-                output_words = re.findall(r"\w+", text.casefold())
-                source_words = [re.findall(r"\w+", h.passage.text.casefold()) for h in hits]
-                source_phrases = {tuple(words[i:i + 8]) for words in source_words for i in range(max(0, len(words) - 7))}
-                if any(tuple(output_words[i:i + 8]) in source_phrases for i in range(max(0, len(output_words) - 7))):
-                    raise ValueError("Generated explanation repeats a long source phrase")
-            excerpt = Answer(text, "Evidence found", public_hits, "Hugging Face synthesis",
-                             "Citations identify retrieved passages; they do not prove every generated claim is supported.")
+            raw = generate(question, hits, feedback=feedback)
         except Exception:
-            excerpt.notice = "The generation service could not return a valid cited response. Showing the available source references instead."
-    return excerpt
+            return Answer("The AI service is unavailable right now, so I couldn't generate an answer. Please try again later.", "generation_failed", search_query=query)
+        try:
+            validated = validate_generated(raw, hits)
+            if validated is None:
+                return Answer("The retrieved passages don't provide enough support for a reliable answer. Please make the question more specific.", "no_evidence", search_query=query)
+            text, refs = validated
+            return Answer(text, "answered", public_citations(hits, refs), query)
+        except (ValueError, TypeError, AttributeError):
+            feedback = "The previous reply failed validation. Return a JSON object with a concise paraphrased answer, matching inline citations and valid integer citation IDs."
+    return Answer("I couldn't produce a reliably cited answer from these passages. Please rephrase your question and try again.", "generation_failed", search_query=query)

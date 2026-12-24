@@ -1,29 +1,32 @@
-"""Non-content smoke report for an already prepared Gale index; no book download."""
+"""Check real Gale retrieval separately from model answer quality."""
 import argparse
 import json
 from pathlib import Path
 import time
 
-from medibot_app.core import answer_question
 from medibot_app.gale import SQLiteBookRetriever
 
-QUESTIONS = ['What is asthma?', 'What is diabetes mellitus?', 'What is hypertension?',
-             'What is anemia?', 'What is pneumonia?']
+CASES = [
+    ('What is asthma?', 'Asthma'),
+    ('what is diabeties?', 'Diabetes mellitus'),
+    ('What is diabetes?', 'Diabetes mellitus'),
+    ('how to cure fever?', 'Fever'),
+    ('What is hypertension?', 'Hypertension')
+]
 
 
 def evaluate(index_path):
     engine = SQLiteBookRetriever(index_path)
     checks = []
-    for question in QUESTIONS:
+    for question, title in CASES:
         started = time.perf_counter()
-        answer = answer_question(question, engine)
-        checks.append({'question': question, 'status': answer.status,
-                       'article_titles': [hit.passage.title for hit in answer.sources],
-                       'pdf_pages': [hit.passage.page for hit in answer.sources],
-                       'preview_words': sum(len(hit.passage.text.replace('…', '').split()) for hit in answer.sources),
+        hits = engine.search(question)
+        checks.append({'question': question, 'expected_article': title,
+                       'first_article': hits[0].passage.title if hits else None,
+                       'pdf_pages': [h.passage.page for h in hits],
                        'latency_ms': round((time.perf_counter() - started) * 1000, 2)})
-    assert all(c['pdf_pages'] and c['preview_words'] <= 24 for c in checks)
-    return {'scope': 'Ingestion and reference-search smoke checks; not medical accuracy or a relevance benchmark',
+    assert all(c['first_article'] == c['expected_article'] for c in checks)
+    return {'scope': 'Small retrieval regression set using the real Gale index; no model answers or clinical accuracy measured',
             'index': engine.metadata, 'checks': checks}
 
 
@@ -34,4 +37,4 @@ if __name__ == '__main__':
     args = parser.parse_args()
     report = evaluate(args.index)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
-    print(json.dumps({'index': report['index'], 'checks': len(report['checks'])}, indent=2))
+    print(json.dumps({'checked': len(report['checks']), 'passed': len(report['checks'])}, indent=2))

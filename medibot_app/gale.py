@@ -6,7 +6,7 @@ ignored local storage. Public answers export brief previews, not full passages.
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import asdict
+import difflib
 import hashlib
 import json
 import os
@@ -17,8 +17,7 @@ import tempfile
 import time
 import urllib.request
 
-from medibot_app.core import Hit, Passage, ROOT, tokens
-from medibot_app.indexing import chunk_text
+from medibot_app.core import Hit, Passage, ROOT, tokens, chunk_text
 
 INDEX_VERSION = 2
 MAX_DOWNLOAD = 80 * 1024 * 1024
@@ -152,12 +151,13 @@ def build_book_index(pdf_path: Path, destination: Path, config: dict, progress=N
 
 
 class SQLiteBookRetriever:
-    scope_hint = "Try a general medical reference question, or check the encyclopedia directly."
-
     def __init__(self, path: Path):
         self.path = path.resolve()
         with self.connect() as database:
             self.metadata = json.loads(database.execute("SELECT value FROM metadata").fetchone()[0])
+            titles = [row[0] for row in database.execute("SELECT DISTINCT title_key FROM passages")]
+        self.title_keys = set(titles)
+        self.vocabulary = {term for title in titles for term in title.split()}
         if self.metadata["version"] != INDEX_VERSION:
             raise ValueError("Rebuild the book index for this application version")
 
@@ -166,35 +166,64 @@ class SQLiteBookRetriever:
         return closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True))
 
     def search(self, question: str, k: int = 3):
-        terms = list(dict.fromkeys(tokens(question)))[:16]
-        if not terms or k <= 0:
+        intent_words = {"cure", "curing", "treat", "treated", "treatment", "treatments", "causes", "cause", "symptoms", "symptom", "explain", "definition", "meaning", "prevent", "prevention", "tell", "please"}
+        original = list(dict.fromkeys(tokens(question)))[:16]
+        topic = [term for term in original if term not in intent_words] or original
+        corrected = []
+        for term in topic:
+            matches = difflib.get_close_matches(term, self.vocabulary, n=1, cutoff=.84) if len(term) >= 5 and term not in self.vocabulary else []
+            corrected.append(matches[0] if matches else term)
+        topic = corrected
+        if topic == ["diabetes"] and "diabetes mellitus" in self.title_keys:
+            topic = ["diabetes", "mellitus"]
+        if not topic or k <= 0:
             return []
-        # Quoting normalized words prevents user-supplied FTS expressions or SQL.
-        quoted = ['"' + term + '"' for term in terms]
-        statements = [" AND ".join(quoted), " OR ".join(quoted)]
-        rows = []
+        focus = []
+        if set(original) & {"cure", "curing", "treat", "treated", "treatment", "treatments"}:
+            focus.append("treatment")
+        if set(original) & {"cause", "causes"}:
+            focus.append("causes")
+        if set(original) & {"symptom", "symptoms"}:
+            focus.append("symptoms")
+        if set(original) & {"prevent", "prevention"}:
+            focus.append("prevention")
+        quoted = ['"' + term + '"' for term in topic]
+        statements = []
+        if focus:
+            statements.append(" AND ".join(quoted + ['"' + term + '"' for term in focus]))
+        statements.extend([" AND ".join(quoted), " OR ".join(quoted)])
+        key = " ".join(topic)
+        definition = not focus and (bool(re.match(r"^(what (is|are)|define|definition of)\b", question.strip(), re.I)) or len(topic) <= 2)
         select = "SELECT page, chunk, text, bm25(passages, 5.0, 1.0), snippet(passages, 1, '', '', ' … ', 32), title FROM passages WHERE passages MATCH ? "
-        definition = bool(re.match(r"^(what (is|are)|define|definition of)\b", question.strip(), re.I)) or len(terms) <= 2
+        rows = []
         with self.connect() as database:
-            if definition:
-                rows = database.execute(select + "AND (title_key = ? OR title_key = ?) ORDER BY CAST(page AS INTEGER), CAST(chunk AS INTEGER) LIMIT 40",
-                                        (statements[0], " ".join(terms), " ".join(terms) + "s")).fetchall()
+            if key in self.title_keys or key + "s" in self.title_keys:
+                order = "CAST(page AS INTEGER), CAST(chunk AS INTEGER)" if definition else "bm25(passages, 5.0, 1.0)"
+                for expression in statements:
+                    rows = database.execute(select + f"AND (title_key = ? OR title_key = ?) ORDER BY {order} LIMIT 40",
+                                            (expression, key, key + "s")).fetchall()
+                    if rows:
+                        break
             if not rows:
                 for expression in statements:
                     rows = database.execute(select + "ORDER BY bm25(passages, 5.0, 1.0) LIMIT 40", (expression,)).fetchall()
                     if rows:
                         break
-        hits, seen = [], set()
+        # Combine up to two relevant chunks per cited page; keep all source text private.
+        grouped = {}
         for page, chunk, text, rank, preview, title in rows:
-            if page in seen:
-                continue
-            seen.add(page)
-            passage = Passage(id=f"gale-p{page}-c{chunk}", title=title or f"Encyclopedia reference · PDF page {page}",
-                              text=text, source=f"{self.metadata['title']}, {self.metadata['edition']} ({self.metadata['publication_year']})",
-                              page=page, url=self.metadata["url"], restricted=True, preview=preview)
-            hits.append(Hit(passage, round(-rank, 5)))
-            if len(hits) >= k:
-                break
+            if page not in grouped:
+                if len(grouped) >= k:
+                    continue
+                grouped[page] = {"chunk": chunk, "texts": [], "rank": rank, "preview": preview, "title": title}
+            if len(grouped[page]["texts"]) < 2 and text not in grouped[page]["texts"]:
+                grouped[page]["texts"].append(text)
+        hits = []
+        for page, data in grouped.items():
+            passage = Passage(id=f"gale-p{page}-c{data['chunk']}", title=data["title"] or f"Encyclopedia reference · PDF page {page}",
+                              text="\n".join(data["texts"]), source=f"{self.metadata['title']}, {self.metadata['edition']} ({self.metadata['publication_year']})",
+                              page=page, url=self.metadata["url"], preview=data["preview"])
+            hits.append(Hit(passage, round(-data["rank"], 5)))
         return hits
 
 

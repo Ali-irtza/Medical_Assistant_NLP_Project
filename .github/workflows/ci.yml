@@ -13,5 +13,4 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: python evaluate.py --check
-      - run: python -m compileall -q app.py medibot_app Backend
+      - run: python -m compileall -q app.py medibot_app prepare_knowledge.py evaluate_gale.py
