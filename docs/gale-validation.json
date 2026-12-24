@@ -21,7 +21,7 @@
         455,
         456
       ],
-      "latency_ms": 3.4
+      "latency_ms": 2.4
     },
     {
       "question": "what is diabeties?",
@@ -32,7 +32,7 @@
         1186,
         1187
       ],
-      "latency_ms": 4.8
+      "latency_ms": 6.97
     },
     {
       "question": "What is diabetes?",
@@ -43,7 +43,7 @@
         1186,
         1187
       ],
-      "latency_ms": 1.72
+      "latency_ms": 1.1
     },
     {
       "question": "how to cure fever?",
@@ -53,7 +53,7 @@
         1491,
         1492
       ],
-      "latency_ms": 1.48
+      "latency_ms": 1.54
     },
     {
       "question": "What is hypertension?",
@@ -64,7 +64,7 @@
         1932,
         1933
       ],
-      "latency_ms": 1.69
+      "latency_ms": 0.99
     }
   ]
 }

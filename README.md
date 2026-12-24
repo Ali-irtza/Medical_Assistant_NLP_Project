@@ -53,7 +53,7 @@ The 4,505-page PDF yields 4,489 pages with readable text and 23,137 indexed pass
 
 Short follow-ups retain the previous article topic. The model receives the current question, recent conversation and retrieved evidence, with instructions to use only the evidence for factual claims. Generated answers require valid citation IDs. One repair attempt is allowed for malformed responses. Unsupported questions remain unanswered rather than receiving invented medical information.
 
-The public Sources section exposes brief previews and page links, not full book passages. The PDF and extracted text remain in ignored runtime storage, outside GitHub.
+The Sources section provides article titles and page links. Full passages are kept in the private retrieval context. The PDF and extracted text remain in ignored runtime storage, outside GitHub.
 
 ## Validation
 

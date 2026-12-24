@@ -20,7 +20,7 @@ def test_question_produces_answer_before_optional_citations(book):
     assert result.text.startswith('This is a general explanation')
     assert len(seen) == 1 and seen[0][1][0].passage.title == 'Diabetes mellitus'
     assert result.citations[0].page == 1
-    assert len(result.citations[0].preview.replace('…', '').split()) <= 8
+    assert "text" not in result.to_dict()["citations"][0]
     assert 'Found encyclopedia references' not in result.text
 
 
@@ -119,3 +119,11 @@ def test_chunk_boundaries_preserve_overlap():
     assert chunk_text('abcdefghijklmnopqrstuv', 10, 3) == ['abcdefghij', 'hijklmnopq', 'opqrstuv']
     with pytest.raises(ValueError):
         chunk_text('x', 10, 10)
+
+
+def test_a_short_shared_phrase_does_not_block_a_valid_answer(book):
+    _, _, retriever = book
+    hits = retriever.search('fever')
+    phrase = ' '.join(hits[0].passage.text.split()[:9])
+    result = validate_generated(json.dumps({'answer': phrase + ' An additional paraphrased explanation follows. [1]', 'citations': [1]}), hits)
+    assert result is not None

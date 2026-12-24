@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from difflib import SequenceMatcher
 import json
 from pathlib import Path
 import re
@@ -21,7 +22,6 @@ class Passage:
     source: str
     url: str = ""
     page: int | None = None
-    preview: str = ""
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,6 @@ class Citation:
     title: str
     page: int | None
     url: str
-    preview: str
 
 
 @dataclass
@@ -96,28 +95,23 @@ def validate_generated(raw: str, hits: list[Hit]) -> tuple[str, list[int]] | Non
     inline = {int(n) for n in re.findall(r"\[(\d+)\]", text)}
     if inline != set(refs):
         raise ValueError("citation_mismatch")
-    # Request paraphrases; reject long copied phrases before showing an answer.
+    # Keep source copying bounded without rejecting ordinary short medical phrases.
     words = re.findall(r"\w+", text.casefold())
-    source_phrases = set()
+    copied_positions = set()
     for hit in hits:
         source = re.findall(r"\w+", hit.passage.text.casefold())
-        source_phrases.update(tuple(source[i:i + 8]) for i in range(max(0, len(source) - 7)))
-    if any(tuple(words[i:i + 8]) in source_phrases for i in range(max(0, len(words) - 7))):
+        for block in SequenceMatcher(None, source, words, autojunk=False).get_matching_blocks():
+            if block.size >= 5:
+                copied_positions.update(range(block.b, block.b + block.size))
+    if len(copied_positions) > 25:
         raise ValueError("paraphrase_required")
     return text.strip(), list(dict.fromkeys(refs))
 
 
 def public_citations(hits: list[Hit], numbers: list[int]) -> list[Citation]:
-    remaining = 24
-    result = []
-    for number in numbers:
-        passage = hits[number - 1].passage
-        words = (passage.preview or passage.text).split()
-        count = min(8, remaining)
-        preview = " ".join(words[:count]) + (" …" if len(words) > count else "")
-        result.append(Citation(number, passage.title, passage.page, passage.url, preview))
-        remaining -= count
-    return result
+    return [Citation(number, hits[number - 1].passage.title,
+                     hits[number - 1].passage.page, hits[number - 1].passage.url)
+            for number in numbers]
 
 
 def contextual_query(question: str, previous_question: str) -> str:

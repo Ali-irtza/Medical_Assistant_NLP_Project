@@ -13,7 +13,7 @@ def book(tmp_path):
     document = pymupdf.open()
     entries = [
         ('Diabetes mellitus', 'This original fixture describes a condition involving blood sugar regulation. It exists only for software testing, not as medical advice.'),
-        ('Fever', 'This original fixture covers a symptom and describes why its underlying cause matters. It is a software test document rather than medical guidance.'),
+        ('Fever', 'This original fixture covers a symptom and describes why its underlying cause matters. It is a software test document rather than medical guidance. These additional original words exercise the long quotation guard in the answer validator.'),
         ('Asthma', 'This original fixture covers a breathing condition. It supplies an independent article for citation selection tests.')
     ]
     for title, line in entries:

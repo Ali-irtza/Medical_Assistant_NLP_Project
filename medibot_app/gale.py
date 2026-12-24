@@ -1,7 +1,7 @@
 """Fetch the owner-supplied PDF and build a private, disk-based FTS5 index.
 
 Only provenance and application code belong in Git. The PDF and full text stay in
-ignored local storage. Public answers export brief previews, not full passages.
+ignored local storage. Public citations expose article titles and page links; full passages stay private.
 """
 from __future__ import annotations
 
@@ -194,7 +194,7 @@ class SQLiteBookRetriever:
         statements.extend([" AND ".join(quoted), " OR ".join(quoted)])
         key = " ".join(topic)
         definition = not focus and (bool(re.match(r"^(what (is|are)|define|definition of)\b", question.strip(), re.I)) or len(topic) <= 2)
-        select = "SELECT page, chunk, text, bm25(passages, 5.0, 1.0), snippet(passages, 1, '', '', ' … ', 32), title FROM passages WHERE passages MATCH ? "
+        select = "SELECT page, chunk, text, bm25(passages, 5.0, 1.0), title FROM passages WHERE passages MATCH ? "
         rows = []
         with self.connect() as database:
             if key in self.title_keys or key + "s" in self.title_keys:
@@ -211,18 +211,18 @@ class SQLiteBookRetriever:
                         break
         # Combine up to two relevant chunks per cited page; keep all source text private.
         grouped = {}
-        for page, chunk, text, rank, preview, title in rows:
+        for page, chunk, text, rank, title in rows:
             if page not in grouped:
                 if len(grouped) >= k:
                     continue
-                grouped[page] = {"chunk": chunk, "texts": [], "rank": rank, "preview": preview, "title": title}
+                grouped[page] = {"chunk": chunk, "texts": [], "rank": rank, "title": title}
             if len(grouped[page]["texts"]) < 2 and text not in grouped[page]["texts"]:
                 grouped[page]["texts"].append(text)
         hits = []
         for page, data in grouped.items():
             passage = Passage(id=f"gale-p{page}-c{data['chunk']}", title=data["title"] or f"Encyclopedia reference · PDF page {page}",
                               text="\n".join(data["texts"]), source=f"{self.metadata['title']}, {self.metadata['edition']} ({self.metadata['publication_year']})",
-                              page=page, url=self.metadata["url"], preview=data["preview"])
+                              page=page, url=self.metadata["url"])
             hits.append(Hit(passage, round(-data["rank"], 5)))
         return hits
 

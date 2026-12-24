@@ -69,8 +69,6 @@ def display_answer(answer):
             for citation in answer["citations"]:
                 st.markdown(f"**[{citation['number']}] {citation['title']}**")
                 st.caption(f"The Gale Encyclopedia of Medicine · PDF page {citation['page']}")
-                if citation["preview"]:
-                    st.write(citation["preview"])
                 if citation["url"].startswith("https://staibabussalamsula.ac.id/") and citation["page"]:
                     st.link_button(f"Open page {citation['page']}", citation["url"] + f"#page={citation['page']}")
 
