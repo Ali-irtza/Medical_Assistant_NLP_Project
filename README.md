@@ -14,6 +14,10 @@ MediBot began as a medical PDF chatbot using MiniLM embeddings, FAISS and Mistra
 
 The deployed question, evidence and no-evidence flows were verified on December 24, 2026. This deployment uses source excerpts from the starter collection. Hosted LLM output and the original encyclopedia collection have not been validated.
 
+![Deployed MediBot answering a question with inspectable source evidence](docs/live-demo.jpg)
+
+[View the sample conversation exported by the deployed app](docs/sample-conversation.json).
+
 ## Try the starter demo
 
 ```bash
@@ -64,7 +68,7 @@ python Backend/create_memory.py --data-dir data/private --output vectorstore/db_
 streamlit run app.py
 ```
 
-Select **Local PDF collection**. Paths are resolved from the repository location; ingestion also accepts explicit paths. The indexer extracts each PDF page, splits text into 700-character chunks with 100-character overlap, embeds with `sentence-transformers/all-MiniLM-L6-v2`, and stores normalized vectors for cosine similarity. Scanned PDFs need OCR before indexing. Private PDFs and generated indexes are excluded from Git.
+Select **Local PDF collection**. Restart the app after rebuilding an index that was already loaded. Paths are resolved from the repository location; ingestion also accepts explicit paths. The indexer extracts each PDF page, splits text into 700-character chunks with 100-character overlap, embeds with `sentence-transformers/all-MiniLM-L6-v2`, and stores normalized vectors for cosine similarity. Scanned PDFs need OCR before indexing. Private PDFs and generated indexes are excluded from Git.
 
 The index contains `index.faiss`, `passages.json` and `manifest.json`. It must be rebuilt from the authorized PDFs when migrating from the old LangChain/pickle format. File hashes detect inconsistent files; they are not a substitute for trusting the index's origin. The semantic relevance threshold is a configurable heuristic in `SemanticRetriever`, not a calibrated medical confidence score.
 
