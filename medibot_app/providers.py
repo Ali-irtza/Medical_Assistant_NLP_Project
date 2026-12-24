@@ -1,6 +1,16 @@
 """Model access for the required answer-generation step."""
 import json
 
+DEFAULT_MODEL = "Qwen/Qwen2.5-72B-Instruct"
+
+
+class ModelServiceError(RuntimeError):
+    """Public error category; never contains provider responses or credentials."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
 SYSTEM_PROMPT = """You are MediBot, an educational medical question-answering assistant.
 Answer the user's question clearly using only the supplied Gale encyclopedia evidence.
 The source is from 2006: do not present it as up-to-date clinical guidance.
@@ -28,6 +38,11 @@ def make_generator(token: str, model: str = "", *, history=None):
             {"role": "system", "content": SYSTEM_PROMPT + ("\n" + feedback if feedback else "")},
             {"role": "user", "content": json.dumps({"prior_conversation": history or [], "question": question, "evidence": evidence})}
         ]
-        result = client.chat_completion(model=model or None, messages=messages, max_tokens=400, temperature=.1)
+        try:
+            result = client.chat_completion(model=model or DEFAULT_MODEL, messages=messages, max_tokens=400, temperature=.1)
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            code = {401: "authentication", 403: "permission", 402: "credits", 429: "rate_limit", 404: "model", 400: "model"}.get(status, "unavailable")
+            raise ModelServiceError(code) from None
         return result.choices[0].message.content
     return generate

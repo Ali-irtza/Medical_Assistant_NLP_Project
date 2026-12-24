@@ -29,3 +29,21 @@ def test_hugging_face_adapter_receives_question_and_evidence(monkeypatch):
 
 def test_missing_token_does_not_create_a_fake_generator():
     assert make_generator('') is None
+
+
+def test_provider_errors_are_redacted(monkeypatch):
+    import huggingface_hub
+    import pytest
+    from medibot_app.providers import ModelServiceError, DEFAULT_MODEL
+    class Client:
+        def __init__(self, **kwargs): pass
+        def chat_completion(self, **kwargs):
+            assert kwargs['model'] == DEFAULT_MODEL
+            exc = RuntimeError('sensitive provider response')
+            exc.response = SimpleNamespace(status_code=403)
+            raise exc
+    monkeypatch.setattr(huggingface_hub, 'InferenceClient', Client)
+    with pytest.raises(ModelServiceError) as caught:
+        make_generator('test-only')('question', [])
+    assert caught.value.code == 'permission'
+    assert 'sensitive' not in str(caught.value)

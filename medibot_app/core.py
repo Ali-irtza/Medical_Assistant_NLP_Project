@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 from typing import Callable
 
+from .providers import ModelServiceError
+
 ROOT = Path(__file__).resolve().parents[1]
 STOP = set("a an the is are was were be been being do does did how what when why where which who to of in for on at by from and or with without can could would should i me my you your it its this that as about any have has much many more".split())
 # Keep index normalization stable across existing cached Gale indexes.
@@ -141,6 +143,15 @@ def answer_question(question: str, retriever, generate: Callable | None, *, prev
     for attempt in range(2):
         try:
             raw = generate(question, hits, feedback=feedback)
+        except ModelServiceError as exc:
+            messages = {
+                "authentication": "Hugging Face rejected the token. The owner needs to check the deployment token.",
+                "permission": "Hugging Face denied inference access. The owner needs to check the token's Inference Providers permission and model access.",
+                "credits": "Hugging Face reports insufficient inference credits. The owner needs to check the account's inference balance.",
+                "rate_limit": "Hugging Face's request limit was reached. Please try again later.",
+                "model": "Hugging Face could not serve the configured model. The owner needs to check HF_MODEL.",
+            }
+            return Answer(messages.get(exc.code, "The AI service is unavailable right now. Please try again later."), "generation_failed", search_query=query)
         except Exception:
             return Answer("The AI service is unavailable right now, so I couldn't generate an answer. Please try again later.", "generation_failed", search_query=query)
         try:

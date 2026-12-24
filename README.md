@@ -28,7 +28,7 @@ HF_TOKEN = "your-inference-token"
 HF_MODEL = ""
 ```
 
-An empty `HF_MODEL` uses Hugging Face's recommended chat model. To pin a model, set its ID to one currently supported by your inference provider. The historical report's Mistral model ID is not a guarantee of present-day hosted availability. Provider access, credits and charges depend on the configured account. Never commit real credentials. Environment variables and a local root `.env` are also supported.
+An empty `HF_MODEL` uses `Qwen/Qwen2.5-72B-Instruct`. To pin a model, set its ID to one currently supported by your inference provider. The historical report's Mistral model ID is not a guarantee of present-day hosted availability. Provider access, credits and charges depend on the configured account. Never commit real credentials. Environment variables and a local root `.env` are also supported.
 
 ```bash
 # Optional: prepare the private book cache before starting the interface.
