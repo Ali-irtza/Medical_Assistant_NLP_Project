@@ -127,3 +127,18 @@ def test_a_short_shared_phrase_does_not_block_a_valid_answer(book):
     phrase = ' '.join(hits[0].passage.text.split()[:9])
     result = validate_generated(json.dumps({'answer': phrase + ' An additional paraphrased explanation follows. [1]', 'citations': [1]}), hits)
     assert result is not None
+
+
+def test_repair_feedback_identifies_the_actual_failure(book, caplog):
+    _, _, retriever = book
+    feedbacks = []
+    def generate(question, hits, *, feedback=''):
+        feedbacks.append(feedback)
+        if not feedback:
+            return json.dumps({'answer': 'Explanation with a missing inline reference.', 'citations': [1]})
+        return json.dumps({'answer': 'A fresh explanation of the selected topic. [1]', 'citations': [1]})
+    result = answer_question('What is diabetes?', retriever, generate)
+    assert result.status == 'answered'
+    assert 'matching exactly' in feedbacks[1]
+    assert 'citation_mismatch' in caplog.text
+    assert 'missing inline reference' not in caplog.text

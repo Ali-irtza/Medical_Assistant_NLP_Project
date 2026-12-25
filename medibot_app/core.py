@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 import json
+import logging
 from pathlib import Path
 import re
 from typing import Callable
@@ -162,6 +163,14 @@ def answer_question(question: str, retriever, generate: Callable | None, *, prev
                 return Answer("The retrieved passages don't provide enough support for a reliable answer. Please make the question more specific.", "no_evidence", search_query=query)
             text, refs = validated
             return Answer(text, "answered", public_citations(hits, refs), query)
-        except (ValueError, TypeError, AttributeError):
-            feedback = "The previous reply failed validation. Return a JSON object with a concise paraphrased answer, matching inline citations and valid integer citation IDs."
+        except (ValueError, TypeError, AttributeError) as exc:
+            hints = {
+                "invalid_answer_length": "Use a nonempty answer under 120 words.",
+                "invalid_citations": "Citations must be a nonempty array of valid integer evidence IDs.",
+                "citation_mismatch": "Include inline [1], [2], etc. matching exactly the IDs in citations.",
+                "paraphrase_required": "Rewrite in your own words in 60-90 words. Avoid any sequence of five words copied from the evidence; keep necessary medical names.",
+            }
+            code = str(exc) if str(exc) in hints else "invalid_json"
+            logging.getLogger(__name__).warning("MediBot answer validation: %s (attempt %d)", code, attempt + 1)
+            feedback = "The previous reply failed validation. " + hints.get(code, "Return only the required JSON object.")
     return Answer("I couldn't produce a reliably cited answer from these passages. Please rephrase your question and try again.", "generation_failed", search_query=query)
