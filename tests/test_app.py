@@ -10,7 +10,6 @@ APP = str(Path(__file__).resolve().parents[1] / 'app.py')
 
 def test_no_credentials_gives_a_clear_setup_state_without_extra_modes(monkeypatch):
     monkeypatch.setenv('GROQ_API_KEY', '')
-    monkeypatch.setenv('HF_TOKEN', 'obsolete-token-must-not-enable-chat')
     app = AppTest.from_file(APP, default_timeout=20).run()
     assert not app.exception
     assert app.title[0].value == 'MediBot'

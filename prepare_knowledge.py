@@ -1,11 +1,6 @@
-"""Download the owner-supplied source and build its ignored local search index."""
-from pathlib import Path
+"""Prepare the ignored local Gale PDF and search index."""
 import json
-import sys
 
-ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from medibot_app.gale import ensure_gale_collection
 
 if __name__ == "__main__":
