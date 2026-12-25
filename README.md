@@ -53,7 +53,7 @@ flowchart LR
 
 The 4,505-page PDF yields 4,489 pages with readable text and 23,137 indexed passages. SQLite FTS5 keeps the index on disk. Column-aware extraction preserves article headings and one-based PDF page locations. Title matching prioritizes the relevant encyclopedia entry, while question intent helps find sections about causes, symptoms or treatment. Medical spelling corrections use the book's own title vocabulary, including the reported “diabeties” example.
 
-Short follow-ups retain the previous article topic. The model receives the current question, recent conversation and retrieved evidence, with instructions to use only the evidence for factual claims. Generated answers require valid citation IDs. One repair attempt is allowed for malformed responses. Unsupported questions remain unanswered rather than receiving invented medical information.
+Short follow-ups retain the previous article topic. The model receives the current question, recent conversation and retrieved evidence, with instructions to use only the evidence for factual claims. Generated answers require valid citation IDs. The app adds inline markers from those IDs when the model returns plain answer text, normalizes grouped markers, and rejects conflicting references. One repair attempt is allowed for malformed responses. Unsupported questions remain unanswered rather than receiving invented medical information.
 
 The Sources section provides article titles and page links. Full passages are kept in the private retrieval context. The PDF and extracted text remain in ignored runtime storage, outside GitHub.
 

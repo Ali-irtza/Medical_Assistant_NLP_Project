@@ -135,10 +135,31 @@ def test_repair_feedback_identifies_the_actual_failure(book, caplog):
     def generate(question, hits, *, feedback=''):
         feedbacks.append(feedback)
         if not feedback:
-            return json.dumps({'answer': 'Explanation with a missing inline reference.', 'citations': [1]})
+            return json.dumps({'answer': 'Explanation with a conflicting reference. [2]', 'citations': [1]})
         return json.dumps({'answer': 'A fresh explanation of the selected topic. [1]', 'citations': [1]})
     result = answer_question('What is diabetes?', retriever, generate)
     assert result.status == 'answered'
-    assert 'matching exactly' in feedbacks[1]
+    assert 'without inline citation markers' in feedbacks[1]
     assert 'citation_mismatch' in caplog.text
     assert 'missing inline reference' not in caplog.text
+
+
+def test_structured_citation_ids_are_rendered_when_inline_markers_are_absent(book):
+    _, _, retriever = book
+    hits = retriever.search('diabetes')
+    text, refs = validate_generated(json.dumps({'answer': 'An original explanation of this topic.', 'citations': [1], 'answerable': True}), hits)
+    assert text.endswith('[1]') and refs == [1]
+
+
+def test_grouped_citation_markers_are_normalized(book):
+    _, _, retriever = book
+    hits = retriever.search('diabetes fever', k=3)
+    assert len(hits) >= 2
+    text, refs = validate_generated(json.dumps({'answer': 'Two sources support this explanation. [1, 2]', 'citations': [1, 2]}), hits)
+    assert text.endswith('[1] [2]') and refs == [1, 2]
+
+
+def test_conflicting_inline_ids_are_rejected(book):
+    _, _, retriever = book
+    with pytest.raises(ValueError, match='citation_mismatch'):
+        validate_generated(json.dumps({'answer': 'Conflicting reference. [2]', 'citations': [1]}), retriever.search('diabetes'))

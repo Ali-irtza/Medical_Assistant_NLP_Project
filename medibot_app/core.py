@@ -95,9 +95,15 @@ def validate_generated(raw: str, hits: list[Hit]) -> tuple[str, list[int]] | Non
         raise ValueError("invalid_answer_length")
     if not isinstance(refs, list) or not refs or any(type(n) is not int or not 1 <= n <= len(hits) for n in refs):
         raise ValueError("invalid_citations")
+    # The structured IDs are authoritative. Render absent markers here and
+    # normalize grouped markers; reject explicit references that conflict.
+    text = re.sub(r"\[(\d+(?:\s*,\s*\d+)+)\]",
+                  lambda m: " ".join(f"[{n}]" for n in re.findall(r"\d+", m.group(1))), text)
     inline = {int(n) for n in re.findall(r"\[(\d+)\]", text)}
-    if inline != set(refs):
+    if inline and inline != set(refs):
         raise ValueError("citation_mismatch")
+    if not inline:
+        text = text.strip() + " " + " ".join(f"[{n}]" for n in dict.fromkeys(refs))
     # Keep source copying bounded without rejecting ordinary short medical phrases.
     words = re.findall(r"\w+", text.casefold())
     copied_positions = set()
@@ -167,7 +173,7 @@ def answer_question(question: str, retriever, generate: Callable | None, *, prev
             hints = {
                 "invalid_answer_length": "Use a nonempty answer under 120 words.",
                 "invalid_citations": "Citations must be a nonempty array of valid integer evidence IDs.",
-                "citation_mismatch": "Include inline [1], [2], etc. matching exactly the IDs in citations.",
+                "citation_mismatch": "Return plain answer text without inline citation markers; select valid integer evidence IDs in citations.",
                 "paraphrase_required": "Rewrite in your own words in 60-90 words. Avoid any sequence of five words copied from the evidence; keep necessary medical names.",
             }
             code = str(exc) if str(exc) in hints else "invalid_json"
