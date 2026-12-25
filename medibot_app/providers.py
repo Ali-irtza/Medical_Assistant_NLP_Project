@@ -1,7 +1,7 @@
 """Model access for the required answer-generation step."""
 import json
 
-DEFAULT_MODEL = "Qwen/Qwen2.5-72B-Instruct"
+DEFAULT_MODEL = "openai/gpt-oss-20b"
 
 
 class ModelServiceError(RuntimeError):
@@ -30,19 +30,33 @@ def make_generator(token: str, model: str = "", *, history=None):
     if not token.strip():
         return None
     def generate(question, hits, *, feedback=""):
-        from huggingface_hub import InferenceClient
+        from groq import Groq
         evidence = [{"id": i, "article": h.passage.title, "page": h.passage.page, "text": h.passage.text}
                     for i, h in enumerate(hits, 1)]
-        client = InferenceClient(api_key=token, timeout=45)
+        client = Groq(api_key=token.strip(), timeout=45, max_retries=0)
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT + ("\n" + feedback if feedback else "")},
             {"role": "user", "content": json.dumps({"prior_conversation": history or [], "question": question, "evidence": evidence})}
         ]
         try:
-            result = client.chat_completion(model=model or DEFAULT_MODEL, messages=messages, max_tokens=400, temperature=.1)
+            with client:
+                result = client.chat.completions.create(
+                    model=model.strip() or DEFAULT_MODEL, messages=messages,
+                    max_completion_tokens=2048, temperature=.1,
+                    reasoning_effort="low", include_reasoning=False,
+                    response_format={"type": "json_schema", "json_schema": {
+                        "name": "medibot_answer", "strict": True, "schema": {
+                            "type": "object", "properties": {
+                                "answer": {"type": "string"},
+                                "citations": {"type": "array", "items": {"type": "integer"}},
+                                "answerable": {"type": "boolean"}},
+                            "required": ["answer", "citations", "answerable"],
+                            "additionalProperties": False}}})
         except Exception as exc:
-            status = getattr(getattr(exc, "response", None), "status_code", None)
-            code = {401: "authentication", 403: "permission", 402: "credits", 429: "rate_limit", 404: "model", 400: "model"}.get(status, "unavailable")
+            status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+            code = {401: "authentication", 403: "permission", 402: "credits", 429: "rate_limit", 404: "model", 400: "request", 413: "context"}.get(status, "unavailable")
             raise ModelServiceError(code) from None
+        if not result.choices or not result.choices[0].message.content:
+            raise ModelServiceError("empty_response")
         return result.choices[0].message.content
     return generate

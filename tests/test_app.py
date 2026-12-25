@@ -9,7 +9,8 @@ APP = str(Path(__file__).resolve().parents[1] / 'app.py')
 
 
 def test_no_credentials_gives_a_clear_setup_state_without_extra_modes(monkeypatch):
-    monkeypatch.setenv('HF_TOKEN', '')
+    monkeypatch.setenv('GROQ_API_KEY', '')
+    monkeypatch.setenv('HF_TOKEN', 'obsolete-token-must-not-enable-chat')
     app = AppTest.from_file(APP, default_timeout=20).run()
     assert not app.exception
     assert app.title[0].value == 'MediBot'
@@ -21,7 +22,7 @@ def test_no_credentials_gives_a_clear_setup_state_without_extra_modes(monkeypatc
 
 def test_the_actual_chat_flow_always_generates_an_answer(book, monkeypatch):
     _, _, retriever = book
-    monkeypatch.setenv('HF_TOKEN', 'test-only')
+    monkeypatch.setenv('GROQ_API_KEY', 'test-only')
     monkeypatch.setattr(gale, 'ensure_gale_collection', lambda: retriever)
     calls = []
     def factory(token, model='', history=None):

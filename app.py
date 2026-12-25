@@ -48,7 +48,7 @@ if right.button("New chat", use_container_width=True):
 st.write("Ask a medical question. Get an answer grounded in the Gale encyclopedia.")
 st.caption("Source: Gale, 3rd edition (2006). General information only, not personal diagnosis or prescriptions.")
 
-token, model = setting("HF_TOKEN"), setting("HF_MODEL")
+token, model = setting("GROQ_API_KEY"), setting("GROQ_MODEL")
 ready = bool(token)
 retriever = None
 if ready:
@@ -59,7 +59,7 @@ if ready:
         st.error("The encyclopedia is temporarily unavailable. Please try again later.")
         ready = False
 else:
-    st.error("MediBot is waiting for its AI connection. The owner needs to finish model setup before chat is available.")
+    st.error("MediBot is waiting for its AI connection. The owner needs to add GROQ_API_KEY in Streamlit Secrets before chat is available.")
 
 
 def display_answer(answer):
@@ -104,4 +104,4 @@ if prompt and retriever is not None:
     st.session_state.messages.append({"role": "assistant", "answer": answer})
     st.session_state.messages = st.session_state.messages[-20:]
 
-st.caption("Your question and relevant passages are sent to the configured AI provider. Avoid sharing private health details. [Source code](https://github.com/Ali-irtza/Medical_Assistant_NLP_Project)")
+st.caption("Your question and relevant passages are sent to Groq for answer generation. Avoid sharing private health details. [Source code](https://github.com/Ali-irtza/Medical_Assistant_NLP_Project)")

@@ -145,11 +145,13 @@ def answer_question(question: str, retriever, generate: Callable | None, *, prev
             raw = generate(question, hits, feedback=feedback)
         except ModelServiceError as exc:
             messages = {
-                "authentication": "Hugging Face rejected the token. The owner needs to check the deployment token.",
-                "permission": "Hugging Face denied inference access. The owner needs to check the token's Inference Providers permission and model access.",
-                "credits": "Hugging Face reports insufficient inference credits. The owner needs to check the account's inference balance.",
-                "rate_limit": "Hugging Face's request limit was reached. Please try again later.",
-                "model": "Hugging Face could not serve the configured model. The owner needs to check HF_MODEL.",
+                "authentication": "Groq rejected the token. The owner needs to check the deployment token.",
+                "permission": "Groq denied inference access. The owner needs to check the API key and model access.",
+                "credits": "Groq reports insufficient inference credits. The owner needs to check the account's inference balance.",
+                "rate_limit": "Groq's request limit was reached. Please try again later.",
+                "model": "Groq could not serve the configured model. The owner needs to check GROQ_MODEL.",
+                "request": "Groq could not process this request. Please try a shorter question; the owner may need to check model settings.",
+                "context": "This question and its evidence exceed Groq's request limit. Please start a new chat and ask a shorter question.",
             }
             return Answer(messages.get(exc.code, "The AI service is unavailable right now. Please try again later."), "generation_failed", search_query=query)
         except Exception:
