@@ -70,6 +70,8 @@ Tests exercise the complete question → retrieval → generation → answer →
 
 [`docs/gale-validation.json`](docs/gale-validation.json) separately records regression checks against the real book for asthma, diabetes, the “diabeties” typo, fever and hypertension. This is a small retrieval check, not a relevance benchmark or proof of medical accuracy. Mocked model tests do not establish live provider availability or factual answer quality.
 
+The [live deployment checks](docs/LIVE_VALIDATION.md) record three successful Groq-backed chat checks on December 25, 2026, including typo handling, fever questions and a contextual follow-up. These are functional checks, not a clinical accuracy evaluation.
+
 ## Deploy
 
 Streamlit Community Cloud: use this repository, branch `main`, entrypoint `app.py`, and Python 3.12. Add `GROQ_API_KEY` in the app's deployment Secrets; optionally set `GROQ_MODEL`. No extra enable flag is needed. The host needs access to the configured PDF URL on first preparation.
